@@ -42,6 +42,9 @@ class AnalysisResult(BaseModel):
     features:   Optional[Dict[str, float]]
     tips:       Optional[Dict[str, List[str]]]
     grade:      Optional[str]
+    stroke:     Optional[str] = None
+    stroke_guess: Optional[str] = None
+    stroke_confidence: Optional[float] = None
     model_used: str
 
 
@@ -96,6 +99,10 @@ async def analyse_upload(
     result      = predictor.analyse_image(image_bytes, handedness=handedness)
     model_label = "ml_model" if predictor.model_ready else "rule_based"
 
+    stroke_value = result.get("stroke") or "unknown"
+    if not result.get("success"):
+        stroke_value = "unknown"
+
     return AnalysisResult(
         success    = result["success"],
         error      = result.get("error"),
@@ -103,6 +110,9 @@ async def analyse_upload(
         features   = result.get("features"),
         tips       = result.get("tips"),
         grade      = result.get("grade"),
+        stroke     = stroke_value,
+        stroke_guess = stroke_value if stroke_value != "unknown" else None,
+        stroke_confidence = result.get("stroke_confidence", 0.0),
         model_used = model_label,
     )
 

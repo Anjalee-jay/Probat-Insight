@@ -131,8 +131,6 @@ export default function Picupload() {
     setUploading(true);
     setMessage("Analysing technique…");
     setMsgType("info");
-    await new Promise((r) => setTimeout(r, 1400));
-    setUploading(false);
     navigate("/analyzing", { state: { file, preview } });
   }
 

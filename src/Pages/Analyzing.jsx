@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
+import { uploadAnalysisImage } from "../services/uploadsApi";
 
 const STAGES = [
   { label: "Uploading Footage",  duration: 2000, icon: "⬆" },
@@ -19,6 +20,7 @@ const METRICS = [
 
 export default function Analyzing() {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const canvasRef = useRef(null);
   const animRef = useRef(null);
   const scanLineRef = useRef(0);
@@ -27,13 +29,51 @@ export default function Analyzing() {
   const [progress, setProgress] = useState(0);
   const [metrics, setMetrics] = useState(METRICS.map(() => 0));
   const [completedStages, setCompletedStages] = useState([]);
+  const file = state?.file;
+  const preview = state?.preview;
+
+  useEffect(() => {
+    if (!file) {
+      navigate("/picupload", { replace: true });
+      return;
+    }
+
+    let active = true;
+    const runAnalysis = async () => {
+      try {
+        const result = await uploadAnalysisImage({ file, handedness: "right" });
+        if (!active) return;
+        navigate("/results", { replace: true, state: { result, preview, file } });
+      } catch (error) {
+        if (!active) return;
+        navigate("/results", {
+          replace: true,
+          state: {
+            result: {
+              success: false,
+              error: error?.message || "Analysis failed",
+              stroke: "unknown",
+              stroke_confidence: 0.0,
+              scores: null,
+              tips: null,
+              grade: null,
+            },
+            preview,
+            file,
+          },
+        });
+      }
+    };
+
+    runAnalysis();
+    return () => { active = false; };
+  }, [file, navigate, preview]);
 
   /* ── Progress ── */
   useEffect(() => {
     let index = 0;
     const runStage = () => {
       if (index >= STAGES.length) {
-        setTimeout(() => navigate("/results"), 1500);
         return;
       }
       let step = 0;
@@ -660,37 +700,6 @@ export default function Analyzing() {
                 </div>
               );
             })}
-          </div>
-
-          <div className="an-metrics">
-            <div className="an-section-title">Live Metrics</div>
-            {METRICS.map((m, i) => (
-              <div
-                key={i}
-                className="an-metric-card"
-                style={{ animationDelay: `${2 + i * 0.5}s` }}
-              >
-                <div>
-                  <div className="an-metric-left">
-                    <div className="an-metric-dot" style={{ background: m.color }} />
-                    <div className="an-metric-label">{m.label}</div>
-                  </div>
-                  <div className="an-metric-bar-container">
-                    <div
-                      className="an-metric-bar"
-                      style={{
-                        width: `${(metrics[i] / m.value) * 100}%`,
-                        background: m.color,
-                        opacity: 0.5,
-                      }}
-                    />
-                  </div>
-                </div>
-                <div className="an-metric-value" style={{ color: m.color }}>
-                  {metrics[i]}<span style={{ fontSize: 12, opacity: 0.6 }}>{m.unit}</span>
-                </div>
-              </div>
-            ))}
           </div>
 
           <div className="an-footer">

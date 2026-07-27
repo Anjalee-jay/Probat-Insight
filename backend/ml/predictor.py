@@ -122,6 +122,31 @@ def _tips_for_score(category: str, score: float) -> List[str]:
     return _TIPS.get(category, {}).get(grade, [])
 
 
+def _guess_stroke_from_features(features: Dict[str, float]) -> Dict[str, float | str]:
+    """Return a simple stroke guess for batting pose features."""
+    front_elbow = float(features.get("front_elbow_angle", 140))
+    back_elbow = float(features.get("back_elbow_angle", 100))
+    back_lift = float(features.get("back_lift_angle", 20))
+    front_knee = float(features.get("front_knee_angle", 150))
+    shoulder_tilt = float(features.get("shoulder_tilt", 0))
+
+    if back_lift > 150 and front_knee < 140:
+        return {"stroke": "pullshot", "confidence": 0.75}
+    if back_elbow < 90 and back_lift < 100 and front_knee > 155:
+        return {"stroke": "sweep", "confidence": 0.72}
+    if abs(shoulder_tilt) > 15 and back_elbow < 110:
+        return {"stroke": "legglance-flick", "confidence": 0.70}
+    if back_lift > 100 and back_lift < 160 and abs(shoulder_tilt) < 20:
+        return {"stroke": "drive", "confidence": 0.75}
+
+    if front_knee < 130:
+        return {"stroke": "pullshot", "confidence": 0.60}
+    if abs(shoulder_tilt) > 10:
+        return {"stroke": "legglance-flick", "confidence": 0.60}
+
+    return {"stroke": "drive", "confidence": 0.70}
+
+
 # ── BattingPredictor class ────────────────────────────────────────────────────
 
 class BattingPredictor:
@@ -218,6 +243,8 @@ class BattingPredictor:
                 "error": "No human pose detected in the image. "
                          "Ensure the full batsman is visible.",
                 "scores": None, "features": None, "tips": None, "grade": None,
+                "stroke": "unknown",
+                "stroke_confidence": 0.0,
             }
 
         if not has_sufficient_visibility(keypoints):
@@ -226,6 +253,8 @@ class BattingPredictor:
                 "error": "Key body parts are not clearly visible. "
                          "Try a well-lit image with the full body in frame.",
                 "scores": None, "features": None, "tips": None, "grade": None,
+                "stroke": "unknown",
+                "stroke_confidence": 0.0,
             }
 
         # Step 2: Feature extraction
@@ -235,6 +264,8 @@ class BattingPredictor:
                 "success": False,
                 "error": "Could not compute batting features from detected pose.",
                 "scores": None, "features": None, "tips": None, "grade": None,
+                "stroke": "unknown",
+                "stroke_confidence": 0.0,
             }
 
         # Step 3: Score prediction
@@ -255,6 +286,7 @@ class BattingPredictor:
         elif overall >= 50: grade = "D"
         else:               grade = "F"
 
+        stroke_guess = _guess_stroke_from_features(features)
         return {
             "success":  True,
             "error":    None,
@@ -262,6 +294,8 @@ class BattingPredictor:
             "features": {k: round(v, 3) for k, v in features.items()},
             "tips":     tips,
             "grade":    grade,
+            "stroke": stroke_guess["stroke"],
+            "stroke_confidence": float(stroke_guess["confidence"]),
         }
 
     def analyse_keypoints(
@@ -276,6 +310,8 @@ class BattingPredictor:
                 "success": False,
                 "error": "Could not compute batting features.",
                 "scores": None, "features": None, "tips": None, "grade": None,
+                "stroke": "unknown",
+                "stroke_confidence": 0.0,
             }
         scores = self._predict_from_features(features)
         tips   = {cat: _tips_for_score(cat, scores[cat]) for cat in self._label_cols}
@@ -286,11 +322,14 @@ class BattingPredictor:
         elif overall >= 60: grade = "C"
         elif overall >= 50: grade = "D"
         else:               grade = "F"
+        stroke_guess = _guess_stroke_from_features(features)
         return {
             "success":  True, "error": None,
             "scores":   scores,
             "features": {k: round(v, 3) for k, v in features.items()},
             "tips":     tips, "grade": grade,
+            "stroke": stroke_guess["stroke"],
+            "stroke_confidence": float(stroke_guess["confidence"]),
         }
 
 

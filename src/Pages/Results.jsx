@@ -1,63 +1,50 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
-const BATTING_POSITIONS = [
-  {
-    id: "stance",
-    label: "Stance",
-    score: 82,
-    color: "#42FF4E",
-    details: [
-      { name: "Feet Width",      value: "Shoulder-width", status: "good" },
-      { name: "Weight Balance",  value: "60/40 front",    status: "warn" },
-      { name: "Knee Bend",       value: "Slight flex",    status: "good" },
-    ],
-  },
-  {
-    id: "grip",
-    label: "Grip & Hands",
-    score: 74,
-    color: "#FFD94E",
-    details: [
-      { name: "Top Hand",        value: "Firm — correct", status: "good" },
-      { name: "Bottom Hand",     value: "Over-gripped",   status: "bad"  },
-      { name: "Wrist Position",  value: "Neutral",        status: "good" },
-    ],
-  },
-  {
-    id: "backlift",
-    label: "Back Lift",
-    score: 91,
-    color: "#00e5ff",
-    details: [
-      { name: "Lift Height",     value: "High — 165°",    status: "good" },
-      { name: "Alignment",       value: "Straight",       status: "good" },
-      { name: "Timing",          value: "Early",          status: "good" },
-    ],
-  },
-  {
-    id: "elbow",
-    label: "Elbow Angle",
-    score: 68,
-    color: "#FF6B6B",
-    details: [
-      { name: "Front Elbow",     value: "142° — low",     status: "bad"  },
-      { name: "Rear Elbow",      value: "87° — correct",  status: "good" },
-      { name: "Drive Channel",   value: "Slightly closed",status: "warn" },
-    ],
-  },
-  {
-    id: "head",
-    label: "Head Position",
-    score: 88,
-    color: "#B06EFF",
-    details: [
-      { name: "Eye Level",       value: "Parallel",       status: "good" },
-      { name: "Still on impact", value: "Yes",            status: "good" },
-      { name: "Forward lean",    value: "Slight",         status: "warn" },
-    ],
-  },
-];
+const getPositionDetails = (positionId, score) => {
+  const roundedScore = Math.max(0, Math.min(100, Math.round(score ?? 0)));
+  const status = roundedScore >= 80 ? "good" : roundedScore >= 60 ? "warn" : "bad";
+  const scoreLabel = `${roundedScore}%`;
+
+  switch (positionId) {
+    case "stance":
+      return [
+        { name: "Detected Score", value: scoreLabel, status },
+        { name: "Balance", value: roundedScore >= 75 ? "Stable" : "Needs adjustment", status },
+        { name: "Posture", value: roundedScore >= 75 ? "Controlled" : "Uneven", status },
+      ];
+    case "grip":
+      return [
+        { name: "Detected Score", value: scoreLabel, status },
+        { name: "Hand Control", value: roundedScore >= 75 ? "Controlled" : "Loose", status },
+        { name: "Wrist Position", value: roundedScore >= 75 ? "Neutral" : "Needs correction", status },
+      ];
+    case "backlift":
+      return [
+        { name: "Detected Score", value: scoreLabel, status },
+        { name: "Lift Height", value: roundedScore >= 75 ? "High" : "Low", status },
+        { name: "Timing", value: roundedScore >= 75 ? "Balanced" : "Needs timing", status },
+      ];
+    case "elbow":
+      return [
+        { name: "Detected Score", value: scoreLabel, status },
+        { name: "Elbow Path", value: roundedScore >= 75 ? "Smooth" : "Restrictive", status },
+        { name: "Drive Channel", value: roundedScore >= 75 ? "Open" : "Closed", status },
+      ];
+    case "head":
+      return [
+        { name: "Detected Score", value: scoreLabel, status },
+        { name: "Head Position", value: roundedScore >= 75 ? "Steady" : "Shifting", status },
+        { name: "Eye Line", value: roundedScore >= 75 ? "Level" : "Off-line", status },
+      ];
+    default:
+      return [
+        { name: "Detected Score", value: scoreLabel, status },
+        { name: "Assessment", value: "Review", status },
+        { name: "Status", value: "Needs work", status },
+      ];
+  }
+};
 
 const TIPS = {
   stance:   ["Shift weight slightly more to back foot for better balance on short-pitched deliveries.", "Try widening stance by 2–3 cm to improve lateral movement."],
@@ -103,6 +90,7 @@ function RadialScore({ score, color, size = 100 }) {
 export default function Results() {
   const navigate = useNavigate();
   const { state } = useLocation();
+  const result = state?.result;
   const preview = state?.preview;
 
   const [activePos, setActivePos] = useState("stance");
@@ -110,8 +98,58 @@ export default function Results() {
 
   useEffect(() => { setTimeout(() => setMounted(true), 50); }, []);
 
+  const BATTING_POSITIONS = [
+    {
+      id: "stance",
+      label: "Stance",
+      score: result?.scores?.stance ?? 82,
+      color: "#42FF4E",
+      details: getPositionDetails("stance", result?.scores?.stance ?? 82),
+    },
+    {
+      id: "grip",
+      label: "Grip & Hands",
+      score: result?.scores?.grip_hands ?? 74,
+      color: "#FFD94E",
+      details: getPositionDetails("grip", result?.scores?.grip_hands ?? 74),
+    },
+    {
+      id: "backlift",
+      label: "Back Lift",
+      score: result?.scores?.back_lift ?? 91,
+      color: "#00e5ff",
+      details: getPositionDetails("backlift", result?.scores?.back_lift ?? 91),
+    },
+    {
+      id: "elbow",
+      label: "Elbow Angle",
+      score: result?.scores?.elbow_angle ?? 68,
+      color: "#FF6B6B",
+      details: getPositionDetails("elbow", result?.scores?.elbow_angle ?? 68),
+    },
+    {
+      id: "head",
+      label: "Head Position",
+      score: result?.scores?.head_position ?? 88,
+      color: "#B06EFF",
+      details: getPositionDetails("head", result?.scores?.head_position ?? 88),
+    },
+  ];
+
+  const strokeRaw = result?.stroke && result.stroke !== "unknown"
+    ? result.stroke
+    : result?.stroke_guess || result?.stroke || null;
+  const strokeName = strokeRaw
+    ? String(strokeRaw).replace(/[-_]/g, " ").replace(/\b\w/g, (m) => m.toUpperCase())
+    : "Unknown";
+  const confidenceValue = result?.stroke_confidence != null
+    ? Math.round(result.stroke_confidence > 1 ? result.stroke_confidence : result.stroke_confidence * 100)
+    : 0;
+  const overallScore = result?.scores?.overall ?? Math.round(BATTING_POSITIONS.reduce((a, b) => a + b.score, 0) / BATTING_POSITIONS.length);
+
   const pos = BATTING_POSITIONS.find(p => p.id === activePos);
-  const overallScore = Math.round(BATTING_POSITIONS.reduce((a, b) => a + b.score, 0) / BATTING_POSITIONS.length);
+  const currentTips = Array.isArray(TIPS[pos?.id]) ? TIPS[pos?.id] : [];
+  const tipCount = currentTips.length;
 
   return (
     <>
@@ -209,18 +247,36 @@ export default function Results() {
           line-height: 1;
         }
         .rs-score-sub {
-          font-size: 11px;
-          color: rgba(230,239,230,0.3);
-          font-weight: 300;
+          font-size: 14px;
+          color: rgba(255,255,255,0.75);
+          font-weight: 600;
           margin-top: 4px;
           letter-spacing: 0.08em;
+          text-transform: uppercase;
         }
         .rs-grade {
           font-family: 'Bebas Neue', sans-serif;
-          font-size: 64px;
+          font-size: 80px;
           color: #42FF4E;
           line-height: 1;
           text-shadow: 0 0 30px rgba(66,255,78,0.4);
+        }
+
+        .rs-confidence-bar {
+          margin-top: 20px;
+          width: 70%;
+          max-width: 220px;
+          height: 12px;
+          background: rgba(255,255,255,0.12);
+          border-radius: 999px;
+          overflow: hidden;
+          box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
+        }
+        .rs-confidence-fill {
+          height: 100%;
+          background: linear-gradient(90deg, #42FF4E, #00e5ff);
+          border-radius: 999px;
+          transition: width 1s ease;
         }
 
         /* image preview card */
@@ -481,10 +537,15 @@ export default function Results() {
         <div className="rs-hero">
           <div className="rs-score-card">
             <div>
-              <div className="rs-score-label">Overall Score</div>
-              <div className="rs-score-sub">BATTING TECHNIQUE</div>
+              <div className="rs-score-label">{strokeName}</div>
+              <div className="rs-score-sub">{result?.stroke === "unknown" ? "Unknown / Not a batting image" : "Predicted Stroke"}</div>
+              {result?.stroke_confidence != null && (
+                <div className="rs-score-sub" style={{ marginTop: 8, color: "rgba(230,239,230,0.65)", textTransform: "none" }}>
+                  Confidence: {confidenceValue}%
+                </div>
+              )}
             </div>
-            <RadialScore score={overallScore} color="#42FF4E" size={110} />
+            <RadialScore score={overallScore} color="#42FF4E" size={140} />
             <div className="rs-grade">
               {overallScore >= 85 ? "A" : overallScore >= 70 ? "B" : overallScore >= 55 ? "C" : "D"}
             </div>
@@ -545,14 +606,14 @@ export default function Results() {
             <div className="rs-tips-section">
               <button
                 className="rs-tips-toggle"
-                onClick={() => navigate("/drillsuggest", { state: { position: pos, tips: TIPS[pos.id], overallScore } })}
+                onClick={() => navigate("/drillsuggest", { state: { position: pos, tips: currentTips, overallScore } })}
               >
                 <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
                 </svg>
                 Improvement Tips
                 <span style={{ fontSize: 11, opacity: 0.6, fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>
-                  &nbsp;— {TIPS[pos.id].length} suggestions
+                  &nbsp;— {tipCount} {tipCount === 1 ? "suggestion" : "suggestions"}
                 </span>
                 <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" style={{ marginLeft: "auto" }}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" />
