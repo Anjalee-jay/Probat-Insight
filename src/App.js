@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
 
 import HomePage from "./Pages/HomePage";
@@ -13,6 +13,7 @@ import Analyzing from "./Pages/Analyzing";
 import Results from "./Pages/Results";
 import Drillsuggest from "./Pages/Drillsuggest";
 import Notifications from "./Pages/Notifications";
+import Notstoke from "./Pages/Notstoke";
 
 import Dashboardlayout from "./Admin/Dashboardlayout";
 import Analysis from "./Admin/Analysis";
@@ -26,11 +27,28 @@ import Footer from "./Components/Footer";
 
 import { ThemeProvider } from "./Components/ThemeContext";
 import { AuthProvider, useAuth } from "./Components/AuthContext";
+import { canAccessAdminPath } from "./utils/roleAccess";
 
 import "./index.css";
 
 function ProtectedAdminRoute({ children }) {
   const { isLoggedIn, user } = useAuth();
+  const location = useLocation();
+  const [, setRoleAccessVersion] = useState(0);
+
+  useEffect(() => {
+    const forceRecheck = () => {
+      setRoleAccessVersion((prev) => prev + 1);
+    };
+
+    window.addEventListener("probat-role-access-updated", forceRecheck);
+    window.addEventListener("storage", forceRecheck);
+
+    return () => {
+      window.removeEventListener("probat-role-access-updated", forceRecheck);
+      window.removeEventListener("storage", forceRecheck);
+    };
+  }, []);
 
   // Fallback: after login, navigate() fires before React commits state updates.
   // localStorage is written synchronously first, so use it as the authority.
@@ -49,9 +67,14 @@ function ProtectedAdminRoute({ children }) {
     }
   }
 
-  if (!effectiveIsLoggedIn || effectiveUser?.role !== "admin") {
+  if (!effectiveIsLoggedIn || !effectiveUser) {
     return <Navigate to="/login" replace />;
   }
+
+  if (!canAccessAdminPath(location.pathname, effectiveUser.role)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
   return children;
 }
 
@@ -85,6 +108,7 @@ function AppRoutes() {
         <Route path="/profile" element={<Profile />} />
         <Route path="/analyzing" element={<Analyzing />} />
         <Route path="/results" element={<Results />} />
+        <Route path="/notstoke" element={<Notstoke />} />
         <Route path="/drillsuggest" element={<Drillsuggest />} />
         <Route path="/notifications" element={<Notifications />} />
 

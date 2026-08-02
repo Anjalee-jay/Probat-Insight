@@ -1,5 +1,17 @@
 {
   "venvPath": "..",
   "venv": ".venv",
-  "include": ["app"]
+  "include": ["app"],
+  "exclude": [
+    "**/__pycache__",
+    "**/node_modules",
+    "**/.git",
+    "**/.venv",
+    "**/venv",
+    "**/.env",
+    "**/dist",
+    "**/build",
+    "**/.pytest_cache",
+    "**/.mypy_cache"
+  ]
 }

@@ -38,6 +38,10 @@ export default function Login() {
     navigate("/signup");
   };
 
+  const handleForgotPassword = () => {
+    navigate("/forgot-password");
+  };
+
   return (
     <>
       <style>{`
@@ -347,7 +351,7 @@ export default function Login() {
                   </button>
                 </div>
                 <div className="forgot-row">
-                  <button type="button" className="forgot-btn" onClick={() => navigate("/forgot-password")}>Forgot password?</button>
+                  <button type="button" className="forgot-btn" onClick={handleForgotPassword}>Forgot password?</button>
                 </div>
               </div>
 

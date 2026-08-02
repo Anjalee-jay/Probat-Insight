@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { getCoachingTipsRequest } from "../services/coachingApi";
 
 const DRILL_LIBRARY = {
   stance: [
@@ -144,6 +145,95 @@ const DRILL_LIBRARY = {
   ],
 };
 
+const RESULT_TIP_KEYS = {
+  stance: "stance",
+  grip: "grip_hands",
+  backlift: "back_lift",
+  elbow: "elbow_angle",
+  head: "head_position",
+};
+
+const STROKE_TIPS = {
+  drive: "For this drive, keep your head over the front knee and finish with the bat face facing the target.",
+  "legglance-flick": "For this leg glance or flick, stay balanced through contact and use the wrists only after your head is still over the ball.",
+  pullshot: "For this pull shot, transfer weight decisively into the back foot and keep your eyes level through contact.",
+  sweep: "For this sweep, get the front knee down early and keep the bat path low so contact stays in front of the body.",
+};
+
+const STROKE_DRILL_KEYS = {
+  drive: ["backlift", "stance", "head"],
+  "legglance-flick": ["head", "grip", "backlift"],
+  pullshot: ["grip", "backlift", "elbow"],
+  sweep: ["stance", "head", "grip"],
+};
+
+function normalizeStrokeKey(strokeValue) {
+  if (!strokeValue) return null;
+  return String(strokeValue)
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/_/g, "-");
+}
+
+function getMetricScore(result, metricKey) {
+  const candidates = [
+    result?.scores?.[metricKey],
+    result?.analysis?.scores?.[metricKey],
+    result?.analysis_data?.scores?.[metricKey],
+    result?.[metricKey],
+  ];
+
+  for (let i = 0; i < candidates.length; i += 1) {
+    const numeric = Number(candidates[i]);
+    if (Number.isFinite(numeric)) return numeric;
+  }
+
+  return null;
+}
+
+function buildScoreInsight(position, score) {
+  if (score == null) return null;
+  if (score >= 85) {
+    return `Your ${position} score is ${Math.round(score)}. Keep this strength sharp with consistency-focused reps and match-tempo practice.`;
+  }
+  if (score >= 70) {
+    return `Your ${position} score is ${Math.round(score)}. You are close to match-ready; focus on control and repeatable timing in this phase.`;
+  }
+  return `Your ${position} score is ${Math.round(score)}. Prioritize slow shadow work first, then progress to controlled ball feeds before full-intensity reps.`;
+}
+
+function getRecommendedDrills(strokeValue, positionId, result) {
+  const strokeKey = normalizeStrokeKey(strokeValue);
+  const preferredKeys = strokeKey && STROKE_DRILL_KEYS[strokeKey]
+    ? STROKE_DRILL_KEYS[strokeKey]
+    : [positionId || "stance"];
+
+  // Prioritize weaker metrics first so drills adapt to player-specific gaps.
+  const orderedKeys = [...preferredKeys].sort((a, b) => {
+    const aScore = getMetricScore(result, RESULT_TIP_KEYS[a]);
+    const bScore = getMetricScore(result, RESULT_TIP_KEYS[b]);
+    const safeA = Number.isFinite(aScore) ? aScore : 999;
+    const safeB = Number.isFinite(bScore) ? bScore : 999;
+    return safeA - safeB;
+  });
+
+  const uniqueDrills = [];
+  const seen = new Set();
+
+  orderedKeys.forEach((key) => {
+    (DRILL_LIBRARY[key] || []).forEach((drill) => {
+      const marker = `${drill.name}-${drill.focus}`;
+      if (!seen.has(marker)) {
+        seen.add(marker);
+        uniqueDrills.push(drill);
+      }
+    });
+  });
+
+  return uniqueDrills.slice(0, 3);
+}
+
 function LevelBadge({ level }) {
   const colors = {
     Beginner: { bg: "rgba(66,255,78,0.1)", border: "rgba(66,255,78,0.3)", text: "#42FF4E" },
@@ -174,17 +264,58 @@ export default function DrillSuggest() {
   const { state } = useLocation();
 
   const position = state?.position;
-  const tips = state?.tips || [];
+  const result = state?.result;
+  const resultTips = result?.tips?.[RESULT_TIP_KEYS[position?.id]];
+  const strokeValue = result?.stroke !== "unknown"
+    ? result?.stroke || result?.predicted_stroke
+    : result?.stroke_guess || result?.predicted_stroke;
+  const stroke = strokeValue && strokeValue !== "unknown" ? String(strokeValue).toLowerCase() : null;
+  const strokeTip = stroke ? STROKE_TIPS[normalizeStrokeKey(stroke)] : null;
+  const scoreInsight = buildScoreInsight(position?.label || "technique", getMetricScore(result, RESULT_TIP_KEYS[position?.id]));
+  const fallbackTips = [...new Set([...(state?.tips || []), ...(resultTips || []), ...(strokeTip ? [strokeTip] : []), ...(scoreInsight ? [scoreInsight] : [])])];
   const overallScore = state?.overallScore || 80;
+  const imageId = state?.imageId || result?.image_id || result?._id || null;
 
-  const drills = DRILL_LIBRARY[position?.id] || DRILL_LIBRARY.stance;
+  const [aiTips, setAiTips] = useState([]);
+  const [aiDrills, setAiDrills] = useState([]);
+  const [aiStatus, setAiStatus] = useState("idle");
+  const tips = [...new Set([...aiTips, ...fallbackTips])];
+
+  const fallbackDrills = getRecommendedDrills(stroke, position?.id, result);
+  const drills = aiDrills.length ? aiDrills : fallbackDrills;
   const [activeDrill, setActiveDrill] = useState(0);
   const [expandedStep, setExpandedStep] = useState(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => { setTimeout(() => setMounted(true), 50); }, []);
 
-  const drill = drills[activeDrill];
+  useEffect(() => {
+    setActiveDrill(0);
+    setExpandedStep(null);
+  }, [stroke, position?.id]);
+
+  useEffect(() => {
+    if (!imageId) return undefined;
+
+    let active = true;
+    setAiStatus("loading");
+    getCoachingTipsRequest({ imageId, stroke })
+      .then((data) => {
+        if (!active) return;
+        setAiTips(Array.isArray(data?.tips) ? data.tips : []);
+        setAiDrills(Array.isArray(data?.drills) ? data.drills : []);
+        setAiStatus("ready");
+      })
+      .catch(() => {
+        if (active) setAiStatus("fallback");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [imageId, stroke]);
+
+  const drill = drills[activeDrill] || drills[0];
 
   return (
     <>
@@ -458,7 +589,8 @@ export default function DrillSuggest() {
             Improve Your <span>{position?.label || "Technique"}</span>
           </div>
           <div className="ds-subtitle">
-            Based on your analysis · {drills.length} drills recommended
+            Based on your batting analysis · {drills.length} drills recommended
+            {stroke && ` · Detected stroke: ${stroke.replace(/[-_]/g, " ")}`}
           </div>
         </div>
 
@@ -467,7 +599,7 @@ export default function DrillSuggest() {
 
           {/* LEFT — Tips */}
           <div className="ds-tips-card">
-            <div className="ds-card-label">Coach Insights</div>
+            <div className="ds-card-label">{aiStatus === "loading" ? "Gemini Coach · Reading Image" : "Coach Insights"}</div>
             {tips.map((tip, i) => (
               <div
                 key={i}

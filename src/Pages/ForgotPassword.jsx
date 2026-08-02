@@ -1,7 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTheme } from "../Components/ThemeContext";
 import { forgotPasswordRequest } from "../services/authApi";
+
+const FORGOT_PASSWORD_URL = "http://localhost:3000/forgot-password";
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
@@ -12,6 +14,12 @@ export default function ForgotPassword() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.href !== FORGOT_PASSWORD_URL) {
+      window.location.replace(FORGOT_PASSWORD_URL);
+    }
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

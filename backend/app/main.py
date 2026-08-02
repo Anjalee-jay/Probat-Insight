@@ -8,7 +8,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import check_db_connection
 from app.routers.auth     import router as auth_router
+from app.routers.analysis_crud import router as analysis_crud_router
 from app.routers.contact import router as contact_router
+from app.routers.reports import router as reports_router
 from app.routers.users   import router as users_router
 
 analysis_router = None
@@ -34,6 +36,8 @@ app.add_middleware(
 app.include_router(auth_router,     prefix="/api")
 app.include_router(contact_router,  prefix="/api")
 app.include_router(users_router,    prefix="/api")
+app.include_router(analysis_crud_router, prefix="/api")
+app.include_router(reports_router, prefix="/api")
 if analysis_router is not None:
     app.include_router(analysis_router, prefix="/api")
 

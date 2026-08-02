@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Sidebar from "../Components/Sidebar";
 import AdminNavbar from "../Components/AdminNavbar";
+import { deleteReport, getReports, updateReport } from "../services/reportsApi";
 
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Syne:wght@700;800&family=Outfit:wght@400;500;600;700;800&display=swap');`;
 
@@ -80,7 +81,24 @@ function FilterTab({ label, active, count, onClick }) {
   );
 }
 
-function EmptyState() {
+function EmptyState({ loading, error }) {
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-3">
+        <p className="text-[15px] font-bold text-gray-500" style={{ fontFamily: "'Syne'" }}>Loading reports...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-3">
+        <p className="text-[15px] font-bold text-red-500" style={{ fontFamily: "'Syne'" }}>Failed to load reports</p>
+        <p className="text-[13px] text-gray-400 text-center max-w-xs">{error}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col items-center justify-center py-20 gap-4">
       <div className="w-16 h-16 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-center shadow-sm">
@@ -93,7 +111,7 @@ function EmptyState() {
   );
 }
 
-function ReportCard({ report, index }) {
+function ReportCard({ report, index, onToggleStatus, onDelete, actionLoading }) {
   const icons = {
     Performance: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
     Technique:   "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2",
@@ -121,10 +139,20 @@ function ReportCard({ report, index }) {
           <button className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-blue-50 hover:text-blue-600 flex items-center justify-center text-gray-400 transition-colors" title="View">
             <Ico d="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" cls="w-3.5 h-3.5" sw="2" />
           </button>
-          <button className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-emerald-50 hover:text-emerald-600 flex items-center justify-center text-gray-400 transition-colors" title="Download">
+          <button
+            onClick={() => onToggleStatus(report)}
+            disabled={actionLoading}
+            className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-emerald-50 hover:text-emerald-600 flex items-center justify-center text-gray-400 transition-colors disabled:opacity-50"
+            title="Update status"
+          >
             <Ico d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" cls="w-3.5 h-3.5" sw="2" />
           </button>
-          <button className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-red-50 hover:text-red-500 flex items-center justify-center text-gray-400 transition-colors" title="Delete">
+          <button
+            onClick={() => onDelete(report.id)}
+            disabled={actionLoading}
+            className="w-8 h-8 rounded-lg bg-gray-100 hover:bg-red-50 hover:text-red-500 flex items-center justify-center text-gray-400 transition-colors disabled:opacity-50"
+            title="Delete"
+          >
             <Ico d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" cls="w-3.5 h-3.5" sw="2" />
           </button>
         </div>
@@ -137,15 +165,78 @@ export default function Reports() {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState("grid");
+  const [reports, setReports] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionLoading, setActionLoading] = useState(false);
 
-  /* ── Replace with real API data ── */
-  const reports = [];
+  const inferType = (report) => report?.report_type || "Summary";
+
+  const formatDate = (value) => {
+    if (!value) return "-";
+    const dt = new Date(value);
+    return Number.isNaN(dt.getTime()) ? "-" : dt.toLocaleDateString();
+  };
+
+  const mapReport = (report) => ({
+    id: report.id,
+    title: report.title || `${report.player || "Player"} Analysis`,
+    player: report.player || "Unknown",
+    date: formatDate(report.report_date || report.created_at),
+    status: report.status || "draft",
+    type: inferType(report),
+  });
+
+  const fetchReports = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await getReports({ page: 1, pageSize: 200, sortBy: "created_at", sortOrder: "desc" });
+      setReports((data.reports || []).map(mapReport));
+    } catch (err) {
+      setError(err.message || "Could not load reports");
+      setReports([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchReports();
+  }, []);
+
+  const handleToggleStatus = async (report) => {
+    const nextStatus = report.status === "published" ? "archived" : "published";
+    setActionLoading(true);
+    try {
+      await updateReport(report.id, { status: nextStatus });
+      setReports((prev) => prev.map((item) => (item.id === report.id ? { ...item, status: nextStatus } : item)));
+    } catch (err) {
+      setError(err.message || "Failed to update report status");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDelete = async (reportId) => {
+    setActionLoading(true);
+    try {
+      await deleteReport(reportId);
+      setReports((prev) => prev.filter((item) => item.id !== reportId));
+    } catch (err) {
+      setError(err.message || "Failed to delete report");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const summaryReports = useMemo(() => reports, [reports]);
 
   const FILTERS = [
     { id: "all",       label: "All",       count: reports.length },
     { id: "published", label: "Published", count: reports.filter(r => r.status === "published").length },
-    { id: "draft",     label: "Drafts",    count: reports.filter(r => r.status === "draft").length     },
-    { id: "archived",  label: "Archived",  count: reports.filter(r => r.status === "archived").length  },
+    { id: "draft",     label: "Drafts",    count: reports.filter(r => r.status === "draft").length },
+    { id: "archived",  label: "Archived",  count: reports.filter(r => r.status === "archived").length },
   ];
 
   const filtered = reports.filter(r => {
@@ -170,14 +261,18 @@ export default function Reports() {
               <h1 className="text-[28px] font-bold tracking-[-0.01em] text-gray-900 leading-tight" style={{ fontFamily: "'Outfit', sans-serif" }}>Reports</h1>
               <p className="text-[13px] text-gray-400 mt-1">View, generate and export batting analysis reports.</p>
             </div>
-            <button className="flex items-center gap-2 bg-gradient-to-br from-emerald-500 to-green-600 text-white text-[13px] font-semibold px-5 py-2.5 rounded-xl shadow-md shadow-emerald-200 hover:shadow-lg hover:shadow-emerald-300 hover:-translate-y-0.5 transition-all duration-200">
+            <button
+              onClick={fetchReports}
+              disabled={loading}
+              className="flex items-center gap-2 bg-gradient-to-br from-emerald-500 to-green-600 text-white text-[13px] font-semibold px-5 py-2.5 rounded-xl shadow-md shadow-emerald-200 hover:shadow-lg hover:shadow-emerald-300 hover:-translate-y-0.5 transition-all duration-200 disabled:opacity-60"
+            >
               <Ico d="M12 4v16m8-8H4" cls="w-4 h-4" sw="2.2" />
-              Generate Report
+              Refresh
             </button>
           </div>
 
           {/* Summary */}
-          <SummaryStrip reports={reports} />
+          <SummaryStrip reports={summaryReports} />
 
           {/* Toolbar */}
           <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -205,9 +300,18 @@ export default function Reports() {
           </div>
 
           {/* Cards / empty */}
-          {filtered.length === 0 ? <EmptyState /> : (
+          {filtered.length === 0 ? <EmptyState loading={loading} error={error} /> : (
             <div className={viewMode === "grid" ? "grid grid-cols-3 gap-5 max-[1100px]:grid-cols-2 max-[700px]:grid-cols-1" : "flex flex-col gap-4"}>
-              {filtered.map((r, i) => <ReportCard key={r.id ?? i} report={r} index={i} />)}
+              {filtered.map((r, i) => (
+                <ReportCard
+                  key={r.id ?? i}
+                  report={r}
+                  index={i}
+                  actionLoading={actionLoading}
+                  onToggleStatus={handleToggleStatus}
+                  onDelete={handleDelete}
+                />
+              ))}
             </div>
           )}
 

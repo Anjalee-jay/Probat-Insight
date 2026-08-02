@@ -1,8 +1,104 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Sidebar from "../Components/Sidebar";
 import AdminNavbar from "../Components/AdminNavbar";
 
 const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Syne:wght@700;800&family=Outfit:wght@400;500;600;700;800&display=swap');`;
+const ROLE_ACCESS_STORAGE_KEY = "probat_role_access_matrix";
+const ACTIVE_ROLE_STORAGE_KEY = "probat_active_role";
+
+const PERMISSION_FIELDS = [
+  { key: "dashboard", label: "Dashboard" },
+  { key: "uploads", label: "Uploads" },
+  { key: "analysis", label: "Analyses" },
+  { key: "reports", label: "Reports" },
+  { key: "users", label: "Users" },
+  { key: "settings", label: "Settings" },
+];
+
+const DEFAULT_ROLE_ACCESS = [
+  {
+    id: "super_admin",
+    name: "Super Admin",
+    system: true,
+    permissions: {
+      dashboard: true,
+      uploads: true,
+      analysis: true,
+      reports: true,
+      users: true,
+      settings: true,
+    },
+  },
+  {
+    id: "coach",
+    name: "Coach",
+    system: true,
+    permissions: {
+      dashboard: true,
+      uploads: true,
+      analysis: true,
+      reports: true,
+      users: false,
+      settings: false,
+    },
+  },
+  {
+    id: "analyst",
+    name: "Analyst",
+    system: true,
+    permissions: {
+      dashboard: true,
+      uploads: true,
+      analysis: true,
+      reports: true,
+      users: false,
+      settings: false,
+    },
+  },
+  {
+    id: "viewer",
+    name: "Viewer",
+    system: true,
+    permissions: {
+      dashboard: true,
+      uploads: false,
+      analysis: true,
+      reports: true,
+      users: false,
+      settings: false,
+    },
+  },
+];
+
+function loadRoleAccess() {
+  if (typeof window === "undefined") {
+    return DEFAULT_ROLE_ACCESS;
+  }
+
+  try {
+    const raw = window.localStorage.getItem(ROLE_ACCESS_STORAGE_KEY);
+    if (!raw) {
+      return DEFAULT_ROLE_ACCESS;
+    }
+
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      return DEFAULT_ROLE_ACCESS;
+    }
+
+    return parsed;
+  } catch {
+    return DEFAULT_ROLE_ACCESS;
+  }
+}
+
+function loadActiveRole() {
+  if (typeof window === "undefined") {
+    return "super_admin";
+  }
+
+  return window.localStorage.getItem(ACTIVE_ROLE_STORAGE_KEY) || "super_admin";
+}
 
 function Ico({ d, cls = "w-5 h-5", sw = "1.7" }) {
   return (
@@ -111,6 +207,87 @@ export default function Settings() {
   const [twoFA,        setTwoFA]        = useState(false);
   const [sessionAlert, setSessionAlert] = useState(true);
 
+  // Role access
+  const [activeRoleId, setActiveRoleId] = useState(() => loadActiveRole());
+  const [roleAccessList, setRoleAccessList] = useState(() => loadRoleAccess());
+  const [newRoleName, setNewRoleName] = useState("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    window.localStorage.setItem(ROLE_ACCESS_STORAGE_KEY, JSON.stringify(roleAccessList));
+    window.dispatchEvent(new CustomEvent("probat-role-access-updated"));
+  }, [roleAccessList]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    window.localStorage.setItem(ACTIVE_ROLE_STORAGE_KEY, activeRoleId);
+    window.dispatchEvent(new CustomEvent("probat-role-access-updated"));
+  }, [activeRoleId]);
+
+  const toggleRolePermission = (roleId, permissionKey, nextValue) => {
+    setRoleAccessList((prev) => prev.map((role) => {
+      if (role.id !== roleId) {
+        return role;
+      }
+
+      return {
+        ...role,
+        permissions: {
+          ...role.permissions,
+          [permissionKey]: nextValue,
+        },
+      };
+    }));
+  };
+
+  const handleAddRole = () => {
+    const normalized = newRoleName.trim();
+    if (!normalized) {
+      return;
+    }
+
+    const newRoleId = normalized.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    if (!newRoleId) {
+      return;
+    }
+
+    const exists = roleAccessList.some((role) => role.id === newRoleId);
+    if (exists) {
+      return;
+    }
+
+    setRoleAccessList((prev) => [
+      ...prev,
+      {
+        id: newRoleId,
+        name: normalized,
+        system: false,
+        permissions: {
+          dashboard: true,
+          uploads: false,
+          analysis: false,
+          reports: false,
+          users: false,
+          settings: false,
+        },
+      },
+    ]);
+    setNewRoleName("");
+  };
+
+  const handleDeleteRole = (roleId) => {
+    setRoleAccessList((prev) => prev.filter((role) => role.id !== roleId));
+    if (activeRoleId === roleId) {
+      setActiveRoleId("super_admin");
+    }
+  };
+
 
   const TABS = [
     { id: "profile",       label: "Profile",       icon: <Ico d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" cls="w-4 h-4" sw="1.8" /> },
@@ -183,14 +360,88 @@ export default function Settings() {
                     icon={<Ico d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" cls="w-5 h-5 text-violet-600" sw="1.7" />}
                     iconBg="bg-violet-50"
                     title="Role & Access"
-                    subtitle="Your current access level"
+                    subtitle="Configure role-based access for admin and non-admin users"
                   >
-                    <div className="flex items-center justify-between py-1">
-                      <div>
-                        <p className="text-[13.5px] font-semibold text-gray-700">Super Admin</p>
-                        <p className="text-[12px] text-gray-400 mt-0.5">Full access to all features and settings</p>
+                    <div className="grid grid-cols-2 gap-4 max-[700px]:grid-cols-1">
+                      <div className="flex flex-col gap-1.5">
+                        <label className="text-[13px] font-semibold text-gray-700">Active Role</label>
+                        <select
+                          value={activeRoleId}
+                          onChange={(e) => setActiveRoleId(e.target.value)}
+                          className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-[13px] text-gray-800 font-medium
+                            outline-none focus:border-emerald-400 focus:bg-white focus:shadow-[0_0_0_4px_rgba(52,211,153,0.1)]
+                            transition-all duration-200"
+                          style={{ fontFamily: "'Plus Jakarta Sans'" }}
+                        >
+                          {roleAccessList.map((role) => (
+                            <option key={role.id} value={role.id}>{role.name}</option>
+                          ))}
+                        </select>
                       </div>
-                      <span className="text-[11px] font-semibold tracking-wide uppercase px-3 py-1 rounded-full border bg-emerald-50 text-emerald-600 border-emerald-100">Active</span>
+
+                      <div className="flex flex-col gap-1.5">
+                        <label className="text-[13px] font-semibold text-gray-700">Add Custom Role</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={newRoleName}
+                            onChange={(e) => setNewRoleName(e.target.value)}
+                            placeholder="e.g. Junior Coach"
+                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-[13px] text-gray-800 font-medium
+                              outline-none focus:border-emerald-400 focus:bg-white focus:shadow-[0_0_0_4px_rgba(52,211,153,0.1)]
+                              transition-all duration-200 placeholder-gray-300"
+                            style={{ fontFamily: "'Plus Jakarta Sans'" }}
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAddRole}
+                            className="px-4 py-2.5 rounded-xl text-[12px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 pt-1">
+                      {roleAccessList.map((role) => (
+                        <div key={role.id} className="border border-gray-100 rounded-xl p-4 bg-gray-50/40">
+                          <div className="flex items-center justify-between gap-3 mb-3">
+                            <div>
+                              <p className="text-[13.5px] font-semibold text-gray-700">{role.name}</p>
+                              <p className="text-[12px] text-gray-400 mt-0.5">
+                                {role.system ? "System role" : "Custom role"}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {activeRoleId === role.id && (
+                                <span className="text-[11px] font-semibold tracking-wide uppercase px-3 py-1 rounded-full border bg-emerald-50 text-emerald-600 border-emerald-100">Active</span>
+                              )}
+                              {!role.system && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteRole(role.id)}
+                                  className="text-[11px] font-semibold tracking-wide uppercase px-3 py-1 rounded-full border bg-red-50 text-red-500 border-red-100 hover:bg-red-100 transition-colors"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3 max-[700px]:grid-cols-1">
+                            {PERMISSION_FIELDS.map((permission) => (
+                              <ToggleRow
+                                key={`${role.id}-${permission.key}`}
+                                label={permission.label}
+                                sub={`Allow ${permission.label.toLowerCase()} access`}
+                                enabled={Boolean(role.permissions?.[permission.key])}
+                                onChange={(nextValue) => toggleRolePermission(role.id, permission.key, nextValue)}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </SettingsCard>
 

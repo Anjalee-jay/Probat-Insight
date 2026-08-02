@@ -273,17 +273,15 @@ function EmptyState() {
 function SummaryStrip({ analyses }) {
   const total      = analyses.length;
   const completed  = analyses.filter(a => a.status === "completed").length;
-  const processing = analyses.filter(a => a.status === "processing").length;
   const avgScore   = completed
     ? Math.round(analyses.filter(a => a.score != null).reduce((s, a) => s + a.score, 0) / completed)
     : null;
 
   return (
-    <div className="grid grid-cols-4 gap-4 max-[800px]:grid-cols-2">
+    <div className="grid grid-cols-3 gap-4 max-[800px]:grid-cols-2">
       {[
         { label: "Total",       value: total,      color: "text-gray-800",    bg: "bg-gray-50 border-gray-100"       },
         { label: "Completed",   value: completed,  color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-100" },
-        { label: "Processing",  value: processing, color: "text-amber-700",   bg: "bg-amber-50 border-amber-100"     },
         { label: "Avg Score",   value: avgScore ?? "—", color: "text-blue-700", bg: "bg-blue-50 border-blue-100"    },
       ].map(s => (
         <div key={s.label} className={`${s.bg} border rounded-xl px-5 py-4 flex items-center gap-4`}>

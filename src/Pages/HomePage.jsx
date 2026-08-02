@@ -468,8 +468,8 @@ export default function HomePage() {
                     "AI-based pose detection",
                     "Angle precision analysis",
                     "Personalized practice drill suggestions",
-                  ].map((item) => (
-                    <li className="diff-item" key={item}>
+                  ].map((item, index) => (
+                    <li className="diff-item" key={`adv-${index}-${item}`}>
                       <div className="diff-item-left">
                         <div className="diff-check">
                           <svg viewBox="0 0 14 14">
@@ -494,11 +494,11 @@ export default function HomePage() {
             <h2 className="how-h2">How It <span>Works</span></h2>
             <div className="steps-grid">
               {[
-                {  title: "1. Upload",  desc: "Upload your cricket batting image or video for AI analysis." },
-                { title: "2. Analyze", desc: "Our AI detects body posture and calculates key angles." },
-                { title: "3. Improve", desc: "Receive actionable feedback to sharpen your technique." },
-              ].map((s) => (
-                <div className="step-card" key={s.num}>
+                { num: "01", title: "1. Upload",  desc: "Upload your cricket batting image or video for AI analysis." },
+                { num: "02", title: "2. Analyze", desc: "Our AI detects body posture and calculates key angles." },
+                { num: "03", title: "3. Improve", desc: "Receive actionable feedback to sharpen your technique." },
+              ].map((s, index) => (
+                <div className="step-card" key={`step-${s.num}-${index}`}>
                   <span className="step-ghost-num">{s.num}</span>
                   <span className="step-top-line" />
                   <h3 className="step-h3">{s.title}</h3>

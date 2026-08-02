@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { uploadAnalysisImage } from "../services/uploadsApi";
 
 const STAGES = [
   { label: "Uploading Footage",  duration: 2000, icon: "⬆" },
@@ -18,9 +17,36 @@ const METRICS = [
   { label: "Footwork Score", value: 78,  unit: "%",    color: "#FF6B6B" },
 ];
 
+export const isUnknownIdentification = (result) => {
+  if (!result || typeof result !== "object") return false;
+
+  const values = [];
+  const collectValues = (obj) => {
+    if (!obj || typeof obj !== "object") return;
+    Object.values(obj).forEach((value) => {
+      if (typeof value === "string") {
+        values.push(value.toLowerCase().trim());
+      } else if (typeof value === "object") {
+        collectValues(value);
+      }
+    });
+  };
+
+  collectValues(result);
+
+  return values.some((value) =>
+    value === "unknown" ||
+    value === "unidentified" ||
+    value === "not detected" ||
+    value === "not a batting stroke" ||
+    value === "not batting stroke" ||
+    value.includes("not a batting")
+  );
+};
+
 export default function Analyzing() {
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const location = useLocation();
   const canvasRef = useRef(null);
   const animRef = useRef(null);
   const scanLineRef = useRef(0);
@@ -29,51 +55,20 @@ export default function Analyzing() {
   const [progress, setProgress] = useState(0);
   const [metrics, setMetrics] = useState(METRICS.map(() => 0));
   const [completedStages, setCompletedStages] = useState([]);
-  const file = state?.file;
-  const preview = state?.preview;
+
+  const analysisPayload = location.state?.result ?? location.state?.analysis ?? location.state?.payload ?? null;
+  const shouldShowError = isUnknownIdentification(analysisPayload);
 
   useEffect(() => {
-    if (!file) {
-      navigate("/picupload", { replace: true });
+    if (shouldShowError) {
+      navigate("/results", { replace: true, state: { result: analysisPayload, preview: location.state?.preview } });
       return;
     }
 
-    let active = true;
-    const runAnalysis = async () => {
-      try {
-        const result = await uploadAnalysisImage({ file, handedness: "right" });
-        if (!active) return;
-        navigate("/results", { replace: true, state: { result, preview, file } });
-      } catch (error) {
-        if (!active) return;
-        navigate("/results", {
-          replace: true,
-          state: {
-            result: {
-              success: false,
-              error: error?.message || "Analysis failed",
-              stroke: "unknown",
-              stroke_confidence: 0.0,
-              scores: null,
-              tips: null,
-              grade: null,
-            },
-            preview,
-            file,
-          },
-        });
-      }
-    };
-
-    runAnalysis();
-    return () => { active = false; };
-  }, [file, navigate, preview]);
-
-  /* ── Progress ── */
-  useEffect(() => {
     let index = 0;
     const runStage = () => {
       if (index >= STAGES.length) {
+        setTimeout(() => navigate("/results", { state: { result: analysisPayload, preview: location.state?.preview } }), 1500);
         return;
       }
       let step = 0;
@@ -91,7 +86,7 @@ export default function Analyzing() {
       }, STAGES[index].duration / 100);
     };
     runStage();
-  }, [navigate]);
+  }, [analysisPayload, location.state?.preview, navigate, shouldShowError]);
 
   /* ── Metrics Count-up ── */
   useEffect(() => {
@@ -625,6 +620,39 @@ export default function Analyzing() {
           display: flex;
           align-items: center;
           justify-content: space-between;
+        }
+        .an-error-card {
+          width: min(560px, calc(100% - 32px));
+          margin: 48px auto;
+          padding: 28px 28px 24px;
+          border: 1px solid rgba(255,107,107,0.25);
+          border-radius: 16px;
+          background: rgba(255,107,107,0.08);
+          box-shadow: 0 16px 40px rgba(0,0,0,0.25);
+        }
+        .an-error-icon {
+          width: 44px;
+          height: 44px;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(255,107,107,0.16);
+          color: #ff8f8f;
+          font-size: 24px;
+          font-weight: 700;
+          margin-bottom: 14px;
+        }
+        .an-error-title {
+          font-size: 20px;
+          font-weight: 700;
+          color: #fff;
+          margin-bottom: 8px;
+        }
+        .an-error-text {
+          font-size: 14px;
+          line-height: 1.6;
+          color: rgba(230,239,230,0.82);
         }
         .an-status-text {
           font-family: 'Share Tech Mono', monospace;

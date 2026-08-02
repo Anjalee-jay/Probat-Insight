@@ -1,7 +1,8 @@
 import adminLogo from "../images/Adminlogo.png";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
+import { canAccessNavItem } from "../utils/roleAccess";
 
 export const NAV_ITEMS = [
   {
@@ -43,7 +44,22 @@ export default function Sidebar({
   const navigate  = useNavigate();
   const location  = useLocation();
   const [collapsed, setCollapsed] = useState(false);
+  const [, setRoleAccessVersion] = useState(0);
   const { user: authUser, logout } = useAuth();
+
+  useEffect(() => {
+    const refreshAccess = () => {
+      setRoleAccessVersion((prev) => prev + 1);
+    };
+
+    window.addEventListener("probat-role-access-updated", refreshAccess);
+    window.addEventListener("storage", refreshAccess);
+
+    return () => {
+      window.removeEventListener("probat-role-access-updated", refreshAccess);
+      window.removeEventListener("storage", refreshAccess);
+    };
+  }, []);
 
   // Prefer live auth data over prop defaults
   const displayUser = authUser
@@ -58,6 +74,10 @@ export default function Sidebar({
     logout();
     navigate("/login");
   };
+
+  const visibleItems = NAV_ITEMS.filter((item) => canAccessNavItem(item.id, authUser?.role));
+  const mainItems = visibleItems.filter((item) => ["dashboard", "analyses", "users", "uploads"].includes(item.id));
+  const systemItems = visibleItems.filter((item) => ["reports", "settings"].includes(item.id));
 
   // Derive active item from current URL path
   const active = NAV_ITEMS.find(n => location.pathname.startsWith(n.route))?.id || "dashboard";
@@ -106,7 +126,7 @@ export default function Sidebar({
           Main
         </p>
 
-        {NAV_ITEMS.slice(0, 4).map(item => (
+        {mainItems.map(item => (
           <NavItem
             key={item.id}
             item={item}
@@ -122,7 +142,7 @@ export default function Sidebar({
           System
         </p>
 
-        {NAV_ITEMS.slice(4).map(item => (
+        {systemItems.map(item => (
           <NavItem
             key={item.id}
             item={item}

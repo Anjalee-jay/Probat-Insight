@@ -1,6 +1,33 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 
+const isUnknownIdentification = (result) => {
+  if (!result || typeof result !== "object") return false;
+
+  const values = [];
+  const collectValues = (obj) => {
+    if (!obj || typeof obj !== "object") return;
+    Object.values(obj).forEach((value) => {
+      if (typeof value === "string") {
+        values.push(value.toLowerCase().trim());
+      } else if (typeof value === "object") {
+        collectValues(value);
+      }
+    });
+  };
+
+  collectValues(result);
+
+  return values.some((value) =>
+    value === "unknown" ||
+    value === "unidentified" ||
+    value === "not detected" ||
+    value === "not a batting stroke" ||
+    value === "not batting stroke" ||
+    value.includes("not a batting")
+  );
+};
+
 const getPositionDetails = (positionId, score) => {
   const roundedScore = Math.max(0, Math.min(100, Math.round(score ?? 0)));
   const status = roundedScore >= 80 ? "good" : roundedScore >= 60 ? "warn" : "bad";
@@ -45,6 +72,44 @@ const getPositionDetails = (positionId, score) => {
       ];
   }
 };
+
+const BATTING_POSITIONS = [
+  {
+    id: "stance",
+    label: "Stance",
+    score: 82,
+    color: "#42FF4E",
+    details: getPositionDetails("stance", 82),
+  },
+  {
+    id: "grip",
+    label: "Grip & Hands",
+    score: 74,
+    color: "#FFD94E",
+    details: getPositionDetails("grip", 74),
+  },
+  {
+    id: "backlift",
+    label: "Back Lift",
+    score: 91,
+    color: "#00e5ff",
+    details: getPositionDetails("backlift", 91),
+  },
+  {
+    id: "elbow",
+    label: "Elbow Angle",
+    score: 68,
+    color: "#FF6B6B",
+    details: getPositionDetails("elbow", 68),
+  },
+  {
+    id: "head",
+    label: "Head Position",
+    score: 88,
+    color: "#B06EFF",
+    details: getPositionDetails("head", 88),
+  },
+];
 
 const TIPS = {
   stance:   ["Shift weight slightly more to back foot for better balance on short-pitched deliveries.", "Try widening stance by 2–3 cm to improve lateral movement."],
@@ -91,7 +156,7 @@ export default function Results() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const result = state?.result;
-  const preview = state?.preview;
+  const imageId = state?.imageId || result?.image_id || result?._id;
 
   const [activePos, setActivePos] = useState("stance");
   const [mounted, setMounted] = useState(false);
@@ -136,20 +201,11 @@ export default function Results() {
     },
   ];
 
-  const strokeRaw = result?.stroke && result.stroke !== "unknown"
-    ? result.stroke
-    : result?.stroke_guess || result?.stroke || null;
-  const strokeName = strokeRaw
-    ? String(strokeRaw).replace(/[-_]/g, " ").replace(/\b\w/g, (m) => m.toUpperCase())
-    : "Unknown";
-  const confidenceValue = result?.stroke_confidence != null
-    ? Math.round(result.stroke_confidence > 1 ? result.stroke_confidence : result.stroke_confidence * 100)
-    : 0;
-  const overallScore = result?.scores?.overall ?? Math.round(BATTING_POSITIONS.reduce((a, b) => a + b.score, 0) / BATTING_POSITIONS.length);
-
   const pos = BATTING_POSITIONS.find(p => p.id === activePos);
   const currentTips = Array.isArray(TIPS[pos?.id]) ? TIPS[pos?.id] : [];
   const tipCount = currentTips.length;
+  const overallScore = Math.round(BATTING_POSITIONS.reduce((a, b) => a + b.score, 0) / BATTING_POSITIONS.length);
+  const unknownResult = isUnknownIdentification(result);
 
   return (
     <>
@@ -159,6 +215,9 @@ export default function Results() {
 
         .rs-root {
           min-height: 100vh;
+          width: 100%;
+          max-width: 1440px;
+          margin: 0 auto;
           background: #050808;
           background-image:
             radial-gradient(ellipse 70% 50% at 15% 60%, rgba(66,255,78,0.04) 0%, transparent 70%),
@@ -215,9 +274,19 @@ export default function Results() {
         /* ── HERO ROW ── */
         .rs-hero {
           display: flex;
+          flex-wrap: wrap;
           gap: 24px;
           margin-bottom: 28px;
           align-items: stretch;
+        }
+        .rs-hero > .rs-tips-section {
+          flex: 1 1 0;
+          min-width: 280px;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: space-between;
+          gap: 10px;
+          align-self: stretch;
         }
 
         /* overall score card */
@@ -225,13 +294,33 @@ export default function Results() {
           background: #0a0f0a;
           border: 1px solid rgba(66,255,78,0.15);
           border-radius: 18px;
+          flex: 1 1 0;
+          min-width: 280px;
           padding: 28px 32px;
           display: flex;
           align-items: center;
+          justify-content: space-between;
           gap: 28px;
           position: relative;
           overflow: hidden;
           flex-shrink: 0;
+        }
+        .rs-score-copy {
+          min-width: 0;
+          flex: 1 1 180px;
+        }
+        .rs-score-card > svg {
+          flex-shrink: 0;
+        }
+        .rs-score-card--unknown {
+          width: 100%;
+          max-width: 720px;
+          justify-content: space-between;
+          border-color: rgba(255,107,107,0.22);
+        }
+        .rs-score-card--unknown .rs-grade {
+          color: #ff6b6b;
+          text-shadow: 0 0 24px rgba(255,107,107,0.28);
         }
         .rs-score-card::before {
           content: '';
@@ -256,66 +345,42 @@ export default function Results() {
         }
         .rs-grade {
           font-family: 'Bebas Neue', sans-serif;
-          font-size: 80px;
+          font-size: 64px;
           color: #42FF4E;
           line-height: 1;
           text-shadow: 0 0 30px rgba(66,255,78,0.4);
         }
-
-        .rs-confidence-bar {
-          margin-top: 20px;
-          width: 70%;
-          max-width: 220px;
-          height: 12px;
-          background: rgba(255,255,255,0.12);
-          border-radius: 999px;
-          overflow: hidden;
-          box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
-        }
-        .rs-confidence-fill {
-          height: 100%;
-          background: linear-gradient(90deg, #42FF4E, #00e5ff);
-          border-radius: 999px;
-          transition: width 1s ease;
-        }
-
-        /* image preview card */
-        .rs-img-card {
-          flex: 1;
-          background: #0a0f0a;
-          border: 1px solid rgba(255,255,255,0.06);
+        .rs-error-card {
+          display: flex;
+          align-items: flex-start;
+          gap: 16px;
+          padding: 24px 28px;
+          background: rgba(255,107,107,0.08);
+          border: 1px solid rgba(255,107,107,0.24);
           border-radius: 18px;
-          overflow: hidden;
-          position: relative;
-          min-height: 160px;
+          color: #ffd4d4;
+          box-shadow: inset 0 0 0 1px rgba(255,107,107,0.06);
         }
-        .rs-img-card img {
-          width: 100%; height: 100%;
-          object-fit: cover;
-          opacity: 0.7;
-        }
-        .rs-img-placeholder {
-          width: 100%; height: 100%;
+        .rs-error-icon {
+          width: 42px; height: 42px;
+          border-radius: 50%;
           display: flex; align-items: center; justify-content: center;
-          background: repeating-linear-gradient(
-            45deg,
-            rgba(66,255,78,0.02) 0px,
-            rgba(66,255,78,0.02) 4px,
-            transparent 4px,
-            transparent 20px
-          );
-          color: rgba(66,255,78,0.15);
-          font-size: 40px;
+          background: rgba(255,107,107,0.16);
+          color: #ff6b6b;
+          font-size: 24px; font-weight: 700;
+          flex-shrink: 0;
         }
-        .rs-img-overlay {
-          position: absolute; bottom: 12px; left: 14px;
-          font-family: 'Share Tech Mono', monospace;
-          font-size: 10px;
-          color: rgba(66,255,78,0.5);
-          letter-spacing: 0.12em;
-          background: rgba(5,8,8,0.7);
-          padding: 4px 8px;
-          border-radius: 4px;
+        .rs-error-title {
+          font-family: 'Bebas Neue', sans-serif;
+          font-size: 24px;
+          letter-spacing: 0.06em;
+          color: #fff;
+          margin-bottom: 6px;
+        }
+        .rs-error-text {
+          font-size: 14px;
+          line-height: 1.6;
+          color: rgba(255,255,255,0.78);
         }
 
         /* ── MAIN GRID ── */
@@ -409,6 +474,7 @@ export default function Results() {
           font-size: 28px;
           letter-spacing: 0.06em;
           color: #fff;
+          line-height: 1;
         }
 
         /* detail metrics */
@@ -457,16 +523,18 @@ export default function Results() {
         .rs-tips-toggle {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 20px;
           width: 100%;
+          flex: 1 1 calc(50% - 5px);
+          min-height: 0;
           background: none;
           border: 1px solid rgba(255,217,78,0.2);
-          border-radius: 10px;
-          padding: 12px 18px;
+          border-radius: 14px;
+          padding: 16px 20px;
           cursor: pointer;
           color: #FFD94E;
           font-family: 'Barlow', sans-serif;
-          font-size: 13px;
+          font-size: 14px;
           font-weight: 600;
           letter-spacing: 0.08em;
           text-transform: uppercase;
@@ -477,6 +545,13 @@ export default function Results() {
         .rs-tips-toggle.open { background: rgba(255,217,78,0.06); border-color: rgba(255,217,78,0.35); border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: none; }
         .rs-tips-toggle-icon { margin-left: auto; font-size: 16px; transition: transform 0.3s; }
         .rs-tips-toggle.open .rs-tips-toggle-icon { transform: rotate(180deg); }
+        .rs-tips-note {
+          font-size: 11px;
+          opacity: 0.6;
+          font-weight: 400;
+          text-transform: none;
+          letter-spacing: 0;
+        }
         .rs-tips-body {
           border: 1px solid rgba(255,217,78,0.2);
           border-top: none;
@@ -515,6 +590,178 @@ export default function Results() {
           color: rgba(230,239,230,0.65);
           line-height: 1.5;
         }
+
+        @media (max-width: 1280px) {
+          .rs-root {
+            padding: 28px 28px 36px;
+          }
+          .rs-hero {
+            gap: 18px;
+          }
+          .rs-score-card {
+            padding: 24px 26px;
+            gap: 22px;
+          }
+          .rs-score-label {
+            font-size: 34px;
+          }
+          .rs-grade {
+            font-size: 56px;
+          }
+          .rs-grid {
+            grid-template-columns: 200px 1fr;
+          }
+          .rs-detail {
+            padding: 24px 26px;
+          }
+          .rs-detail-metrics {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+
+        @media (max-width: 1024px) {
+          .rs-root {
+            padding: 24px 24px 32px;
+          }
+          .rs-topnav {
+            flex-wrap: wrap;
+            gap: 14px;
+            justify-content: flex-start;
+          }
+          .rs-new-btn {
+            margin-left: auto;
+          }
+          .rs-nav-title {
+            order: 3;
+            width: 100%;
+            text-align: left;
+          }
+          .rs-hero {
+            flex-direction: column;
+          }
+          .rs-hero > .rs-tips-section {
+            width: 100%;
+            max-width: none;
+            min-width: 0;
+          }
+          .rs-score-card,
+          .rs-score-card--unknown {
+            width: 100%;
+            max-width: none;
+            min-width: 0;
+          }
+          .rs-tips-toggle {
+            flex-basis: 100%;
+            min-height: 72px;
+          }
+          .rs-grid {
+            grid-template-columns: 1fr;
+          }
+          .rs-pos-list {
+            flex-direction: row;
+            overflow-x: auto;
+            padding-bottom: 6px;
+            scroll-snap-type: x proximity;
+          }
+          .rs-pos-btn {
+            min-width: 180px;
+            scroll-snap-align: start;
+          }
+        }
+
+        @media (max-width: 768px) {
+          .rs-root {
+            padding: 22px 18px 28px;
+          }
+          .rs-score-card {
+            padding: 22px 18px;
+            gap: 16px;
+            flex-wrap: wrap;
+            align-items: flex-start;
+          }
+          .rs-score-copy {
+            flex-basis: 100%;
+          }
+          .rs-score-label {
+            font-size: 30px;
+          }
+          .rs-grade {
+            font-size: 48px;
+          }
+          .rs-detail {
+            padding: 22px 20px;
+          }
+          .rs-detail-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 14px;
+          }
+          .rs-detail-header > svg,
+          .rs-score-card > svg {
+            align-self: center;
+          }
+          .rs-detail-metrics {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .rs-pos-btn {
+            min-width: 140px;
+          }
+          .rs-tips-toggle {
+            gap: 14px;
+            padding: 15px 16px;
+          }
+        }
+
+        @media (max-width: 560px) {
+          .rs-root {
+            padding: 16px 12px 24px;
+          }
+          .rs-topnav {
+            gap: 10px;
+          }
+          .rs-back,
+          .rs-new-btn {
+            width: 100%;
+            justify-content: center;
+          }
+          .rs-nav-title {
+            text-align: center;
+          }
+          .rs-score-card {
+            flex-direction: column;
+            align-items: stretch;
+            padding: 18px 16px;
+            gap: 14px;
+          }
+          .rs-score-copy {
+            text-align: center;
+          }
+          .rs-grade {
+            font-size: 44px;
+            align-self: center;
+          }
+          .rs-detail {
+            padding: 18px 16px;
+          }
+          .rs-detail-title {
+            font-size: 24px;
+          }
+          .rs-detail-metrics {
+            grid-template-columns: 1fr;
+          }
+          .rs-pos-btn {
+            min-width: 152px;
+          }
+          .rs-tips-toggle {
+            flex-wrap: wrap;
+            padding: 14px 14px;
+            font-size: 12px;
+          }
+          .rs-tips-note {
+            width: 100%;
+            padding-left: 26px;
+          }
+        }
       `}</style>
 
       <div className={`rs-root${mounted ? " mounted" : ""}`}>
@@ -533,96 +780,110 @@ export default function Results() {
           </button>
         </div>
 
-        {/* HERO ROW */}
-        <div className="rs-hero">
-          <div className="rs-score-card">
-            <div>
-              <div className="rs-score-label">{strokeName}</div>
-              <div className="rs-score-sub">{result?.stroke === "unknown" ? "Unknown / Not a batting image" : "Predicted Stroke"}</div>
-              {result?.stroke_confidence != null && (
-                <div className="rs-score-sub" style={{ marginTop: 8, color: "rgba(230,239,230,0.65)", textTransform: "none" }}>
-                  Confidence: {confidenceValue}%
-                </div>
-              )}
-            </div>
-            <RadialScore score={overallScore} color="#42FF4E" size={140} />
-            <div className="rs-grade">
-              {overallScore >= 85 ? "A" : overallScore >= 70 ? "B" : overallScore >= 55 ? "C" : "D"}
-            </div>
-          </div>
-
-          <div className="rs-img-card">
-            {preview
-              ? <img src={preview} alt="Batting frame" />
-              : <div className="rs-img-placeholder">◎</div>
-            }
-            <div className="rs-img-overlay">ANALYSED FRAME · AI PROCESSED</div>
-          </div>
-        </div>
-
-        {/* MAIN GRID */}
-        <div className="rs-grid">
-
-          {/* Position List */}
-          <div className="rs-pos-list">
-            {BATTING_POSITIONS.map(p => (
-              <button
-                key={p.id}
-                className={`rs-pos-btn${activePos === p.id ? " active" : ""}`}
-                style={{ "--pos-color": p.color, "--pos-color-faint": p.color + "22" }}
-                onClick={() => setActivePos(p.id)}
-              >
-                <div className="rs-pos-circle">{p.score}</div>
-                <span className="rs-pos-name">{p.label}</span>
-                <span className="rs-pos-score-mini">
-                  {p.score >= 85 ? "✓✓" : p.score >= 70 ? "✓" : "!"}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          {/* Detail Panel */}
-          <div className="rs-detail" style={{ "--active-color": pos.color }}>
-            <div className="rs-detail-header">
-              <div>
-                <div className="rs-detail-title">{pos.label}</div>
+        {unknownResult ? (
+          <div className="rs-hero" style={{ justifyContent: "center" }}>
+            <div className="rs-score-card rs-score-card--unknown" style={{ width: "100%", maxWidth: "520px" }}>
+              <div className="rs-score-copy">
+                <div className="rs-score-label">Detection Result</div>
+                <div className="rs-score-sub">UNKNOWN / NOT A BATTING STROKE</div>
               </div>
-              <RadialScore score={pos.score} color={pos.color} size={80} />
-            </div>
-
-            <div className="rs-detail-metrics">
-              {pos.details.map((d, i) => (
-                <div key={i} className={`rs-dm-card ${d.status}`}>
-                  <div className="rs-dm-name">{d.name}</div>
-                  <div className="rs-dm-value">{d.value}</div>
-                  <div className={`rs-dm-status ${d.status}`}>
-                    {d.status === "good" ? "● OPTIMAL" : d.status === "warn" ? "▲ REVIEW" : "✕ IMPROVE"}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Improvement Tips → DrillSuggest */}
-            <div className="rs-tips-section">
-              <button
-                className="rs-tips-toggle"
-                onClick={() => navigate("/drillsuggest", { state: { position: pos, tips: currentTips, overallScore } })}
-              >
-                <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                </svg>
-                Improvement Tips
-                <span style={{ fontSize: 11, opacity: 0.6, fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>
-                  &nbsp;— {tipCount} {tipCount === 1 ? "suggestion" : "suggestions"}
-                </span>
-                <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" style={{ marginLeft: "auto" }}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" />
-                </svg>
-              </button>
+              <div className="rs-grade">N/A</div>
             </div>
           </div>
+        ) : (
+          <>
+            {/* HERO ROW */}
+            <div className="rs-hero">
+              <div className="rs-score-card">
+                <div className="rs-score-copy">
+                  <div className="rs-score-label">Overall Score</div>
+                  <div className="rs-score-sub">BATTING TECHNIQUE</div>
+                </div>
+                <RadialScore score={overallScore} color="#42FF4E" size={140} />
+                <div className="rs-grade">
+                  {overallScore >= 85 ? "A" : overallScore >= 70 ? "B" : overallScore >= 55 ? "C" : "D"}
+                </div>
+              </div>
 
-        </div>
+              <div className="rs-tips-section">
+                <button
+                  className="rs-tips-toggle"
+                  onClick={() => navigate("/drillsuggest", { state: { position: pos, tips: currentTips, overallScore, result, imageId } })}
+                >
+                  <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                  </svg>
+                  Improvement Tips
+                  <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" style={{ marginLeft: "auto" }}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" />
+                  </svg>
+                </button>
+
+                <button
+                  className="rs-tips-toggle"
+                  onClick={() => navigate("/prevention", { state: { position: pos, tips: TIPS[pos.id], overallScore } })}
+                >
+                  <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4c-2.4 0-4.3 1.8-4.3 4.1 0 1.3.5 2.3 1.4 3.1l2.9 2.4 2.9-2.4c.9-.8 1.4-1.8 1.4-3.1C16.3 5.8 14.4 4 12 4zM6.5 14.5c0 2.4 2 4.3 5.5 4.3s5.5-1.9 5.5-4.3v-1.2c0-.3-.2-.5-.5-.5H7c-.3 0-.5.2-.5.5v1.2z" />
+                  </svg>
+                  Injury Prevention Tips
+                  <span className="rs-tips-note">
+                    &nbsp;— posture & recovery
+                  </span>
+                  <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24" style={{ marginLeft: "auto" }}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* MAIN GRID */}
+            <div className="rs-grid">
+
+              {/* Position List */}
+              <div className="rs-pos-list">
+                {BATTING_POSITIONS.map(p => (
+                  <button
+                    key={p.id}
+                    className={`rs-pos-btn${activePos === p.id ? " active" : ""}`}
+                    style={{ "--pos-color": p.color, "--pos-color-faint": p.color + "22" }}
+                    onClick={() => setActivePos(p.id)}
+                  >
+                    <div className="rs-pos-circle">{p.score}</div>
+                    <span className="rs-pos-name">{p.label}</span>
+                    <span className="rs-pos-score-mini">
+                      {p.score >= 85 ? "✓✓" : p.score >= 70 ? "✓" : "!"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Detail Panel */}
+              <div className="rs-detail" style={{ "--active-color": pos.color }}>
+                <div className="rs-detail-header">
+                  <div>
+                    <div className="rs-detail-title">{pos.label}</div>
+                  </div>
+                  <RadialScore score={pos.score} color={pos.color} size={80} />
+                </div>
+
+                <div className="rs-detail-metrics">
+                  {pos.details.map((d, i) => (
+                    <div key={i} className={`rs-dm-card ${d.status}`}>
+                      <div className="rs-dm-name">{d.name}</div>
+                      <div className="rs-dm-value">{d.value}</div>
+                      <div className={`rs-dm-status ${d.status}`}>
+                        {d.status === "good" ? "● OPTIMAL" : d.status === "warn" ? "▲ REVIEW" : "✕ IMPROVE"}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+              </div>
+
+            </div>
+          </>
+        )}
       </div>
     </>
   );

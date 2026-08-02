@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { uploadAnalysisImage } from "../services/uploadsApi";
 
 export default function Picupload() {
   const navigate = useNavigate();
@@ -128,10 +129,20 @@ export default function Picupload() {
 
   async function handleUpload() {
     if (!file) { setMessage("No file selected."); setMsgType("error"); return; }
-    setUploading(true);
-    setMessage("Analysing technique…");
-    setMsgType("info");
-    navigate("/analyzing", { state: { file, preview } });
+
+    try {
+      setUploading(true);
+      setMessage("Analysing technique…");
+      setMsgType("info");
+
+      const response = await uploadAnalysisImage({ file });
+      setUploading(false);
+      navigate("/analyzing", { state: { result: response, preview, file } });
+    } catch (err) {
+      setUploading(false);
+      setMessage(err.message || "Analysis failed. Please try again.");
+      setMsgType("error");
+    }
   }
 
   function clear() {

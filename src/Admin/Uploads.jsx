@@ -89,14 +89,12 @@ function StatusBadge({ status }) {
 function SummaryStrip({ uploads }) {
   const total      = uploads.length;
   const completed  = uploads.filter(u => u.status === "completed").length;
-  const processing = uploads.filter(u => u.status === "processing").length;
   const failed     = uploads.filter(u => u.status === "failed").length;
   return (
-    <div className="grid grid-cols-4 gap-4 max-[800px]:grid-cols-2">
+    <div className="grid grid-cols-3 gap-4 max-[800px]:grid-cols-2">
       {[
         { label: "Total Uploads",  value: total,      bg: "bg-gray-50 border-gray-100",       text: "text-gray-800"    },
         { label: "Completed",      value: completed,  bg: "bg-emerald-50 border-emerald-100", text: "text-emerald-700" },
-        { label: "Processing",     value: processing, bg: "bg-amber-50 border-amber-100",     text: "text-amber-700"   },
         { label: "Failed",         value: failed,     bg: "bg-red-50 border-red-100",         text: "text-red-600"     },
       ].map(s => (
         <div key={s.label} className={`${s.bg} border rounded-xl px-5 py-4 flex items-center gap-4`}>
